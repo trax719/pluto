@@ -1,8 +1,11 @@
 name: Renovar Tokens en Plantilla M3U4U
 
 on:
+  push:
+    paths:
+      - 'pluto_all.m3u' # Se dispara al instante cuando se actualizan los enlaces padre
   schedule:
-    - cron: '0 */4 * * *'
+    - cron: '0 */4 * * *' # Respaldo cada 4 horas
   workflow_dispatch:
 
 permissions:
@@ -19,9 +22,9 @@ jobs:
         run: |
           python3 -c '
           import glob, re, os
+          from datetime import datetime, timezone
 
           urls_frescas = {}
-          # Busca automaticamente todos los archivos .m3u en cualquier carpeta del repo
           for ruta in glob.glob("**/*.m3u", recursive=True):
               nombre = os.path.basename(ruta)
               if nombre in ("plantilla.m3u", "lista_final.m3u"):
@@ -32,23 +35,20 @@ jobs:
                       if m and linea.startswith("http"):
                           urls_frescas[m.group(1)] = linea.strip()
 
-          print(f"Se encontraron {len(urls_frescas)} canales frescos de Pluto TV.")
-
           if not os.path.exists("plantilla.m3u"):
-              raise FileNotFoundError("No se encontro el archivo plantilla.m3u en la raiz del repositorio.")
+              raise FileNotFoundError("No se encontro el archivo plantilla.m3u")
 
           salida = []
-          actualizados = 0
           with open("plantilla.m3u", "r", encoding="utf-8", errors="ignore") as f:
               for linea in f:
                   m = re.search(r"/channel/([a-f0-9]{24})/", linea)
                   if m and linea.startswith("http") and m.group(1) in urls_frescas:
                       salida.append(urls_frescas[m.group(1)] + "\n")
-                      actualizados += 1
                   else:
                       salida.append(linea)
 
-          print(f"Se actualizaron {actualizados} canales en lista_final.m3u.")
+          # Sello invisible de fecha para mantener activo el repositorio indefinidamente
+          salida.append(f"\n# Actualizado: {datetime.now(timezone.utc).isoformat()}\n")
 
           with open("lista_final.m3u", "w", encoding="utf-8") as f:
               f.writelines(salida)
