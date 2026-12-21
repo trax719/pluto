@@ -2,7 +2,7 @@ name: Renovar Tokens en Plantilla M3U4U
 
 on:
   schedule:
-    - cron: '0 */4 * * *' # Renueva tokens cada 4 horas gratis
+    - cron: '0 */4 * * *'
   workflow_dispatch:
 
 permissions:
@@ -18,27 +18,37 @@ jobs:
       - name: Actualizar enlaces de Pluto TV manteniendo tu orden
         run: |
           python3 -c '
-          import re
+          import glob, re, os
 
-          with open("plutotv_all.m3u", "r", encoding="utf-8") as f:
-              frescos = dict(re.findall(r"/channel/([a-f0-9]{24})/master\.m3u8[^\s\n]*", f.read()))
-              # Reconstruir mapa ID -> URL fresca completa
-          
           urls_frescas = {}
-          with open("plutotv_all.m3u", "r", encoding="utf-8") as f:
-              for linea in f:
-                  m = re.search(r"/channel/([a-f0-9]{24})/", linea)
-                  if m and linea.startswith("http"):
-                      urls_frescas[m.group(1)] = linea.strip()
+          # Busca automaticamente todos los archivos .m3u en cualquier carpeta del repo
+          for ruta in glob.glob("**/*.m3u", recursive=True):
+              nombre = os.path.basename(ruta)
+              if nombre in ("plantilla.m3u", "lista_final.m3u"):
+                  continue
+              with open(ruta, "r", encoding="utf-8", errors="ignore") as f:
+                  for linea in f:
+                      m = re.search(r"/channel/([a-f0-9]{24})/", linea)
+                      if m and linea.startswith("http"):
+                          urls_frescas[m.group(1)] = linea.strip()
 
-          with open("plantilla.m3u", "r", encoding="utf-8") as f:
-              salida = []
+          print(f"Se encontraron {len(urls_frescas)} canales frescos de Pluto TV.")
+
+          if not os.path.exists("plantilla.m3u"):
+              raise FileNotFoundError("No se encontro el archivo plantilla.m3u en la raiz del repositorio.")
+
+          salida = []
+          actualizados = 0
+          with open("plantilla.m3u", "r", encoding="utf-8", errors="ignore") as f:
               for linea in f:
                   m = re.search(r"/channel/([a-f0-9]{24})/", linea)
                   if m and linea.startswith("http") and m.group(1) in urls_frescas:
                       salida.append(urls_frescas[m.group(1)] + "\n")
+                      actualizados += 1
                   else:
                       salida.append(linea)
+
+          print(f"Se actualizaron {actualizados} canales en lista_final.m3u.")
 
           with open("lista_final.m3u", "w", encoding="utf-8") as f:
               f.writelines(salida)
