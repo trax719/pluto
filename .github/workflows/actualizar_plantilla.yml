@@ -1,0 +1,53 @@
+name: Renovar Tokens en Plantilla M3U4U
+
+on:
+  schedule:
+    - cron: '0 */4 * * *' # Renueva tokens cada 4 horas gratis
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  renovar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Actualizar enlaces de Pluto TV manteniendo tu orden
+        run: |
+          python3 -c '
+          import re
+
+          with open("plutotv_all.m3u", "r", encoding="utf-8") as f:
+              frescos = dict(re.findall(r"/channel/([a-f0-9]{24})/master\.m3u8[^\s\n]*", f.read()))
+              # Reconstruir mapa ID -> URL fresca completa
+          
+          urls_frescas = {}
+          with open("plutotv_all.m3u", "r", encoding="utf-8") as f:
+              for linea in f:
+                  m = re.search(r"/channel/([a-f0-9]{24})/", linea)
+                  if m and linea.startswith("http"):
+                      urls_frescas[m.group(1)] = linea.strip()
+
+          with open("plantilla.m3u", "r", encoding="utf-8") as f:
+              salida = []
+              for linea in f:
+                  m = re.search(r"/channel/([a-f0-9]{24})/", linea)
+                  if m and linea.startswith("http") and m.group(1) in urls_frescas:
+                      salida.append(urls_frescas[m.group(1)] + "\n")
+                  else:
+                      salida.append(linea)
+
+          with open("lista_final.m3u", "w", encoding="utf-8") as f:
+              f.writelines(salida)
+          '
+
+      - name: Guardar lista final en GitHub
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@https://github.com"
+          git add lista_final.m3u
+          git commit -m "Renovar tokens en plantilla personalizada" || exit 0
+          git push
